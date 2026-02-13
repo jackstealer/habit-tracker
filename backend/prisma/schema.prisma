@@ -1,0 +1,105 @@
+// Prisma Schema for Daily Habit Tracker
+// Database: SQLite for development, PostgreSQL for production
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// User model - stores user authentication and profile data
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  password      String
+  firstName     String   @map("first_name")
+  lastName      String?  @map("last_name")
+  timezone      String   @default("UTC")
+  avatarUrl     String?  @map("avatar_url")
+  isActive      Boolean  @default(true) @map("is_active")
+  emailVerified Boolean  @default(false) @map("email_verified")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  habits        Habit[]
+  refreshTokens RefreshToken[]
+
+  @@index([email])
+  @@map("users")
+}
+
+// RefreshToken model - stores JWT refresh tokens for secure auth
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+// Habit model - stores user habits with configuration
+model Habit {
+  id           String       @id @default(uuid())
+  userId       String       @map("user_id")
+  title        String
+  description  String?
+  color        String       @default("#6366f1")
+  icon         String       @default("check")
+  frequency    String       @default("DAILY") // DAILY, WEEKLY, CUSTOM
+  customDays   String       @default("") @map("custom_days") // Comma-separated: "0,1,2,3,4,5,6"
+  reminderTime String?      @map("reminder_time") // HH:mm format
+  startDate    DateTime     @default(now()) @map("start_date")
+  targetCount  Int          @default(1) @map("target_count") // times per day
+  isArchived   Boolean      @default(false) @map("is_archived")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  // Streak tracking (denormalized for performance)
+  currentStreak  Int @default(0) @map("current_streak")
+  longestStreak  Int @default(0) @map("longest_streak")
+  lastCompletedAt DateTime? @map("last_completed_at")
+
+  // Relations
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs HabitLog[]
+
+  @@index([userId])
+  @@index([userId, isArchived])
+  @@index([startDate])
+  @@map("habits")
+}
+
+// HabitLog model - stores daily tracking entries
+model HabitLog {
+  id          String   @id @default(uuid())
+  habitId     String   @map("habit_id")
+  date        DateTime // Date for tracking
+  completed   Boolean  @default(false)
+  count       Int      @default(0) // For habits with targetCount > 1
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  // Ensure one entry per habit per day
+  @@unique([habitId, date])
+  @@index([habitId])
+  @@index([date])
+  @@index([habitId, date])
+  @@map("habit_logs")
+}
+
+// Note: HabitFrequency is stored as String: "DAILY", "WEEKLY", or "CUSTOM"
